@@ -13,6 +13,10 @@ return new class extends Migration
     {
         Schema::create('links', function (Blueprint $table) {
             $table->id();
+            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->text('original_url');
+            $table->string('short_code', 16)->unique();
+            $table->unsignedBigInteger('clicks_count')->default(0);
             $table->timestamps();
         });
     }
