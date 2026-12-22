@@ -6,6 +6,7 @@ use App\Models\Link;
 use Illuminate\Http\Request;
 use SimpleSoftwareIO\QrCode\Facades\QrCode;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Cache;
 
 class LinkController extends Controller
 {
@@ -42,6 +43,9 @@ class LinkController extends Controller
     {
         abort_if($link->user_id !== $request->user()->id, 403);
 
+        Cache::forget("link:{$link->short_code}");
+        Cache::forget("qr:{$link->short_code}");
+
         $link->delete();
 
         return redirect()->route('dashboard')->with('status', 'Ссылка удалена.');
@@ -50,10 +54,12 @@ class LinkController extends Controller
     // Генерация QR-кода (SVG)
     public function qr(string $code)
     {
-        $link = Link::where('short_code', $code)->firstOrFail();
-        $shortUrl = url('/' . $link->short_code);
+        $svg = Cache::remember("qr:{$code}", 86400, function () use ($code) {
+            $link = Link::where('short_code', $code)->firstOrFail();
+            $shortUrl = url('/' . $link->short_code);
 
-        $svg = QrCode::size(250)->margin(1)->generate($shortUrl);
+            return (string) QrCode::size(250)->margin(1)->generate($shortUrl);
+        });
 
         return response($svg)->header('Content-Type', 'image/svg+xml');
     }

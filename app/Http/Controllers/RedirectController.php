@@ -2,25 +2,31 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\RecordClickJob;
 use App\Models\Link;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 
 class RedirectController extends Controller
 {
     public function handle(Request $request, string $code)
     {
-        $link = Link::where('short_code', $code)->firstOrFail();
+        $linkData = Cache::remember("link:{$code}", 86400, function () use ($code) {
+            $link = Link::where('short_code', $code)->firstOrFail();
 
-        // Записываем аналитику перехода
-        $link->clicks()->create([
-            'ip_address' => $request->ip(),
-            'user_agent' => $request->userAgent(),
-            'referer' => $request->header('referer'),
-        ]);
+            return [
+                'id' => $link->id,
+                'url' => $link->original_url,
+            ];
+        });
 
-        // Увеличиваем общий счетчик кликов
-        $link->increment('clicks_count');
+        RecordClickJob::dispatch(
+            $linkData['id'],
+            $request->ip(),
+            $request->userAgent(),
+            $request->header('referer')
+        );
 
-        return redirect()->away($link->original_url, 302);
+        return redirect()->away($linkData['url'], 302);
     }
 }
