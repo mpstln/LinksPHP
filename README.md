@@ -48,7 +48,7 @@
 1. Клонируйте репозиторий и создайте файл `.env`:
 
    ```bash
-   git clone https://github.com
+   git clone https://github.com/mpstln/LinksPHP
    cd LinksPHP
    cp .env.example .env
    ```
