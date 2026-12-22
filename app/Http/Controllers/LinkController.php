@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Link;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use SimpleSoftwareIO\QrCode\Facades\QrCode;
 use Illuminate\Support\Facades\DB;
 
@@ -13,7 +12,7 @@ class LinkController extends Controller
     // Список ссылок в личном кабинете
     public function index(Request $request)
     {
-        $links = $request->user()->links()->latest()->get();
+        $links = $request->user()->links()->latest()->paginate(10);
 
         return view('dashboard', compact('links'));
     }
@@ -63,7 +62,7 @@ class LinkController extends Controller
     {
         abort_if($link->user_id !== $request->user()->id, 403);
 
-        // 1. Клики по дням (за последние 14 дней)
+
         $clicksByDay = $link->clicks()
             ->select(DB::raw('DATE(created_at) as date'), DB::raw('count(*) as count'))
             ->groupBy('date')
@@ -86,13 +85,68 @@ class LinkController extends Controller
         $platforms = $allClicks->countBy('platform')->sortDesc();
         $recentClicks = $allClicks->take(20);
 
+        // 4. Данные для графика (30 дней, 6 месяцев, 5 лет)
+        // А) За 30 дней (по дням)
+        $raw30d = $link->clicks()
+            ->where('created_at', '>=', now()->subDays(29)->startOfDay())
+            ->select(DB::raw('DATE(created_at) as period'), DB::raw('count(*) as count'))
+            ->groupBy('period')
+            ->pluck('count', 'period');
+
+        $labels30d = [];
+        $data30d = [];
+        for ($i = 29; $i >= 0; $i--) {
+            $date = now()->subDays($i);
+            $key = $date->format('Y-m-d');
+            $labels30d[] = $date->format('d.m');
+            $data30d[] = $raw30d[$key] ?? 0;
+        }
+
+        // Б) За 6 месяцев (по месяцам)
+        $raw6m = $link->clicks()
+            ->where('created_at', '>=', now()->subMonths(5)->startOfMonth())
+            ->select(DB::raw("DATE_FORMAT(created_at, '%Y-%m') as period"), DB::raw('count(*) as count'))
+            ->groupBy('period')
+            ->pluck('count', 'period');
+
+        $labels6m = [];
+        $data6m = [];
+        for ($i = 5; $i >= 0; $i--) {
+            $date = now()->subMonths($i);
+            $key = $date->format('Y-m');
+            $labels6m[] = $date->format('m.Y');
+            $data6m[] = $raw6m[$key] ?? 0;
+        }
+
+        // В) За 5 лет (по годам)
+        $raw5y = $link->clicks()
+            ->where('created_at', '>=', now()->subYears(4)->startOfYear())
+            ->select(DB::raw('YEAR(created_at) as period'), DB::raw('count(*) as count'))
+            ->groupBy('period')
+            ->pluck('count', 'period');
+
+        $labels5y = [];
+        $data5y = [];
+        for ($i = 4; $i >= 0; $i--) {
+            $year = now()->subYears($i)->year;
+            $labels5y[] = (string) $year;
+            $data5y[] = $raw5y[$year] ?? 0;
+        }
+
+        $chartData = [
+            '30d' => ['labels' => $labels30d, 'values' => $data30d],
+            '6m'  => ['labels' => $labels6m,  'values' => $data6m],
+            '5y'  => ['labels' => $labels5y,  'values' => $data5y],
+        ];
+
         return view('stats', compact(
             'link',
             'clicksByDay',
             'topReferers',
             'browsers',
             'platforms',
-            'recentClicks'
+            'recentClicks',
+            'chartData'
         ));
     }
 }
