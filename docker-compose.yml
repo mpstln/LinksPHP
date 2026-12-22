@@ -1,0 +1,8 @@
+services:
+  web:
+    build: .
+    image: ghcr.io/mpstln/quick-links:latest
+    ports:
+      - "8080:80"
+    env_file:
+      - .env

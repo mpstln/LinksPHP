@@ -6,6 +6,13 @@ use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Facades\URL;
+
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Symfony\Component\Mailer\SentMessage;
+use Symfony\Component\Mailer\Transport\AbstractTransport;
+use Symfony\Component\Mime\MessageConverter;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -22,6 +29,31 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        if ($this->app->environment('production')) {
+            URL::forceScheme('https');
+        }
+
+        Mail::extend('gas', function () {
+            return new class extends AbstractTransport {
+                protected function doSend(SentMessage $message): void
+                {
+                    $email = MessageConverter::toEmail($message->getOriginalMessage());
+
+                    Http::post(config('services.gas.url'), [
+                        'token' => config('services.gas.token'),
+                        'to' => $email->getTo()[0]->getAddress(),
+                        'subject' => $email->getSubject(),
+                        'html' => $email->getHtmlBody(),
+                    ]);
+                }
+
+                public function __toString(): string
+                {
+                    return 'gas';
+                }
+            };
+        });
+
         VerifyEmail::toMailUsing(function (object $notifiable, string $url) {
             return (new MailMessage)
                 ->subject('Подтверждение регистрации — Quick Links')

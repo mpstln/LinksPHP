@@ -35,4 +35,8 @@ return [
         ],
     ],
 
+    'gas' => [
+        'url' => env('GAS_MAIL_URL'),
+        'token' => env('GAS_MAIL_TOKEN'),
+    ],
 ];
